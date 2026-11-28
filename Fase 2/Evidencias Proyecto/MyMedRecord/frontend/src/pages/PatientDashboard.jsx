@@ -8,7 +8,7 @@ import { useMetaTags } from '../hooks/useMetaTags';
 import { documentsApi, mapDocumentFromApi, openDocumentBlob, prepareDocumentWindow } from '../services/documentsApi';
 
 import { useAuthStore } from '../store/useAuthStore';
-import { Home, Pill, Stethoscope, ClipboardPenLine, Microscope, HeartPulse, ScanSearch, Camera, QrCode, FileText, Sparkles, ShieldCheck, Building2, User, Clock, CheckCircle2, AlertCircle, Download, Share2, X, HelpCircle, Activity, AlertTriangle, UserCheck, Droplet, Save, Plus, Trash2, Copy, Check, RefreshCw, ExternalLink, Timer, Images, ChevronRight } from 'lucide-react';
+import { Home, Pill, Stethoscope, ClipboardPenLine, Microscope, HeartPulse, ScanSearch, Camera, QrCode, FileText, Sparkles, ShieldCheck, Building2, User, Clock, CheckCircle2, AlertCircle, Download, Share2, X, HelpCircle, Activity, AlertTriangle, UserCheck, Droplet, Save, Plus, Trash2, Copy, Check, RefreshCw, ExternalLink, Timer, Images, ChevronRight, Loader2, Upload } from 'lucide-react';
 
 import { QRCodeSVG } from 'qrcode.react';
 import api from '../services/api';
@@ -360,6 +360,9 @@ export const PatientDashboard = () => {
   const galleryInputRef = useRef(null);
   const pdfInputRef = useRef(null);
   const [uploadProgress, setUploadProgress] = useState(0);
+  // 'uploading' (subiendo archivo 0-99%) | 'uploaded' (100% subido) | 'processing' (analizando OCR + IA)
+  const [uploadStage, setUploadStage] = useState('uploading');
+  const uploadStageTimerRef = useRef(null);
   const [uploadError, setUploadError] = useState(null);
   const [tempDocument, setTempDocument] = useState(null);
   const [editedData, setEditedData] = useState({
@@ -374,12 +377,23 @@ export const PatientDashboard = () => {
   const [confirmedStatus, setConfirmedStatus] = useState('CONFIRMADO');
   const [replacementWarning, setReplacementWarning] = useState('');
 
+  const clearUploadStageTimer = () => {
+    if (uploadStageTimerRef.current) {
+      clearTimeout(uploadStageTimerRef.current);
+      uploadStageTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearUploadStageTimer(), []);
+
   const handleOpenUploadModal = () => {
+    clearUploadStageTimer();
     setReplacingDocumentId(null);
     setUploadSource('choices');
     setUploadError(null);
     setReplacementWarning('');
     setUploadProgress(0);
+    setUploadStage('uploading');
     setTempDocument(null);
     setEditedData({
       document_type: 'RECETA',
@@ -392,6 +406,7 @@ export const PatientDashboard = () => {
   };
 
   const handleCloseUploadModal = () => {
+    clearUploadStageTimer();
     if (uploadModalState === 'preview' && tempDocument?.tempId) {
       handleDiscardDocument(false);
     } else {
@@ -399,6 +414,7 @@ export const PatientDashboard = () => {
         URL.revokeObjectURL(tempDocument.filePreviewUrl);
       }
       setTempDocument(null);
+      setUploadStage('uploading');
       setUploadModalState(null);
     }
   };
@@ -415,15 +431,31 @@ export const PatientDashboard = () => {
       setUploadSource('choices');
       return;
     }
+    clearUploadStageTimer();
     setUploadSource('choices');
     setUploadError(null);
     setUploadProgress(0);
+    setUploadStage('uploading');
     setUploadModalState('analyzing');
 
     const previewUrl = file.type && file.type.startsWith('image/') ? URL.createObjectURL(file) : null;
+    let uploadCompleted = false;
 
     try {
-      const res = await documentsApi.analyze(file, (pct) => setUploadProgress(pct));
+      const res = await documentsApi.analyze(file, (pct) => {
+        const clamped = Math.min(100, Math.max(0, pct));
+        setUploadProgress(clamped);
+        if (clamped >= 100 && !uploadCompleted) {
+          uploadCompleted = true;
+          setUploadStage('uploaded');
+          clearUploadStageTimer();
+          uploadStageTimerRef.current = setTimeout(() => {
+            setUploadStage('processing');
+            uploadStageTimerRef.current = null;
+          }, 2500);
+        }
+      });
+      clearUploadStageTimer();
       const { tempId, document: doc, analysis, isUnreadable } = res.data;
 
       const isMedicalDoc = analysis?.is_medical_document !== false;
@@ -471,6 +503,8 @@ export const PatientDashboard = () => {
 
       setUploadModalState('preview');
     } catch (err) {
+      clearUploadStageTimer();
+      setUploadStage('uploading');
       setUploadError(
         err.response?.data?.message || 'No pudimos analizar el documento. Intenta nuevamente.'
       );
@@ -1916,7 +1950,13 @@ export const PatientDashboard = () => {
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="p-2.5 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 rounded-2xl">
                   {uploadModalState === 'analyzing' ? (
-                    <Sparkles className="w-5 h-5 animate-spin" />
+                    uploadStage === 'uploaded' ? (
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                    ) : uploadStage === 'processing' ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <Upload className="w-5 h-5 animate-pulse" />
+                    )
                   ) : uploadModalState === 'confirmed' ? (
                     confirmedStatus === 'CONFIRMADO' ? (
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
@@ -1932,7 +1972,13 @@ export const PatientDashboard = () => {
                 <div className="min-w-0">
                   <h3 className="text-base font-extrabold text-ink dark:text-ink">
                     {uploadModalState === 'idle' && 'Subir documento médico'}
-                    {uploadModalState === 'analyzing' && 'Analizando con Inteligencia Artificial'}
+                    {uploadModalState === 'analyzing' && (
+                      uploadStage === 'uploaded'
+                        ? 'Documento subido correctamente'
+                        : uploadStage === 'processing'
+                          ? 'Analizando documento'
+                          : 'Subiendo el documento'
+                    )}
                     {uploadModalState === 'preview' && (
                       tempDocument?.analysis?.is_medical_document === false
                         ? 'Documento no reconocido como médico'
@@ -1944,7 +1990,13 @@ export const PatientDashboard = () => {
                   </h3>
                   <p className="text-xs text-muted dark:text-muted">
                     {uploadModalState === 'idle' && 'Elige cómo agregarlo a Mi ficha'}
-                    {uploadModalState === 'analyzing' && 'Extrayendo información del documento...'}
+                    {uploadModalState === 'analyzing' && (
+                      uploadStage === 'uploaded'
+                        ? 'Archivo recibido. Preparando el análisis...'
+                        : uploadStage === 'processing'
+                          ? 'Extrayendo información del documento...'
+                          : 'Enviando tu archivo de forma segura...'
+                    )}
                     {uploadModalState === 'preview' && (
                       tempDocument?.analysis?.is_medical_document === false
                         ? 'El archivo no parece contener información médica'
@@ -2011,34 +2063,88 @@ export const PatientDashboard = () => {
                 </div>
               )}
 
-              {/* ESTADO 2: ANALYZING (Progreso con IA) */}
+              {/* ESTADO 2: ANALYZING (Subida real + transición a análisis con IA) */}
               {uploadModalState === 'analyzing' && (
-                <div className="py-8 px-2 text-center space-y-4">
-                  <div className="w-16 h-16 rounded-3xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-300 flex items-center justify-center mx-auto shadow-sm">
-                    <Sparkles className="w-8 h-8 animate-pulse text-teal-500" />
-                  </div>
+                <div className="py-8 px-2 text-center space-y-4" role="status" aria-live="polite">
+                  {uploadStage === 'processing' ? (
+                    <>
+                      <div className="w-16 h-16 rounded-3xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-300 flex items-center justify-center mx-auto shadow-sm">
+                        <Loader2 className="w-8 h-8 animate-spin text-teal-600 dark:text-teal-300" />
+                      </div>
 
-                  <div className="space-y-1">
-                    <span className="font-extrabold text-ink dark:text-ink text-sm block">
-                      Analizando tu documento con IA...
-                    </span>
-                    <p className="text-xs text-muted dark:text-muted max-w-xs mx-auto">
-                      Extrayendo la información disponible. Puede tardar unos momentos.
-                    </p>
-                  </div>
+                      <div className="space-y-1">
+                        <span className="font-extrabold text-ink dark:text-ink text-sm block">
+                          Analizando documento
+                        </span>
+                        <p className="text-xs text-muted dark:text-muted max-w-xs mx-auto">
+                          Extrayendo la información médica disponible. Puede tardar unos segundos.
+                        </p>
+                      </div>
 
-                  <div className="space-y-2 max-w-sm mx-auto">
-                    <div className="flex items-center justify-between text-xs font-mono text-muted dark:text-muted">
-                      <span>Procesando OCR + LLM</span>
-                      <span className="font-bold text-teal-600 dark:text-teal-400">{uploadProgress}%</span>
-                    </div>
-                    <div className="w-full h-2.5 bg-surface-muted dark:bg-surface-muted rounded-full overflow-hidden p-0.5">
+                      <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-surface-muted dark:bg-surface-muted/80 text-xs font-medium text-muted dark:text-muted">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600 dark:text-teal-400" />
+                        <span>Procesando contenido...</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
                       <div
-                        className="h-full bg-gradient-to-r from-blue-900 via-teal-500 to-emerald-400 rounded-full transition-all duration-300"
-                        style={{ width: `${Math.max(uploadProgress, 12)}%` }}
-                      />
-                    </div>
-                  </div>
+                        className={`w-16 h-16 rounded-3xl flex items-center justify-center mx-auto shadow-sm transition-colors ${
+                          uploadStage === 'uploaded'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-300'
+                        }`}
+                      >
+                        {uploadStage === 'uploaded' ? (
+                          <CheckCircle2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Upload className="w-8 h-8 animate-pulse text-teal-500" />
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="font-extrabold text-ink dark:text-ink text-sm block">
+                          {uploadStage === 'uploaded'
+                            ? 'Documento subido correctamente'
+                            : 'Subiendo el documento...'}
+                        </span>
+                        <p className="text-xs text-muted dark:text-muted max-w-xs mx-auto">
+                          {uploadStage === 'uploaded'
+                            ? 'Archivo recibido. En un momento comenzará el análisis automático.'
+                            : 'Transfiriendo tu archivo de forma segura.'}
+                        </p>
+                      </div>
+
+                      <div className="space-y-2 max-w-sm mx-auto">
+                        <div className="flex items-center justify-between text-xs font-mono text-muted dark:text-muted">
+                          <span>
+                            {uploadStage === 'uploaded'
+                              ? 'Documento subido correctamente'
+                              : 'Subiendo el documento'}
+                          </span>
+                          <span
+                            className={`font-bold ${
+                              uploadStage === 'uploaded'
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-teal-600 dark:text-teal-400'
+                            }`}
+                          >
+                            {uploadProgress}%
+                          </span>
+                        </div>
+                        <div className="w-full h-2.5 bg-surface-muted dark:bg-surface-muted rounded-full overflow-hidden p-0.5">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              uploadStage === 'uploaded'
+                                ? 'bg-emerald-500'
+                                : 'bg-gradient-to-r from-blue-900 via-teal-500 to-emerald-400'
+                            }`}
+                            style={{ width: `${uploadProgress}%` }}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 

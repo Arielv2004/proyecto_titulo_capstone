@@ -1,12 +1,22 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from core.config import settings
 from routers import extract
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Validar que LLM_API_KEY esté configurada al iniciar el microservicio
+    settings.get_validated_llm_api_key()
+    yield
+
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json"
+    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    lifespan=lifespan,
 )
 
 # CORS restringido exclusivamente al backend-core (aislamiento de red)
@@ -21,13 +31,15 @@ app.add_middleware(
 # Registro de routers
 app.include_router(extract.router, prefix=f"{settings.API_V1_STR}/ai", tags=["AI & OCR Extraction"])
 
+
 @app.get("/health", tags=["Health"])
 async def health_check():
     return {
         "status": "UP",
         "service": "ai-service",
-        "version": settings.VERSION
+        "version": settings.VERSION,
     }
+
 
 if __name__ == "__main__":
     import uvicorn
