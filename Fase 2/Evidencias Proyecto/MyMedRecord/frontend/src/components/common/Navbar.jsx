@@ -45,7 +45,7 @@ export const Navbar = ({ roleTitle, onOpenProfile, onOpenHelp }) => {
             aria-expanded={isOpen}
             aria-label="Menú de mi cuenta"
           >
-            <div className="w-8 h-8 rounded-xl bg-deep-brand text-teal-300 flex items-center justify-center font-bold text-xs shadow-xs">
+            <div className="w-8 h-8 rounded-xl bg-deep-brand text-white flex items-center justify-center font-bold text-xs shadow-xs">
               {getInitials()}
             </div>
             <div className="text-left hidden sm:block">

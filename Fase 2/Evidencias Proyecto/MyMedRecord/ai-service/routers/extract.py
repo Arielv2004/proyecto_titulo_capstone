@@ -18,7 +18,7 @@ router = APIRouter()
 async def process_document(file: UploadFile = File(...)):
     """
     Endpoint de procesamiento documental:
-    - PDFs: extracción nativa de texto con pdfminer.six
+    - PDFs: extracción nativa de texto y OCR de respaldo para PDF escaneado
     - Imágenes (JPG, PNG): OCR con Tesseract
     - Envío al LLM para estructuración de entidades médicas
     """

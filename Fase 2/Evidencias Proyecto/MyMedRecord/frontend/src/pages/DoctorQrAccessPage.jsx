@@ -561,26 +561,8 @@ export const DoctorQrAccessPage = () => {
 
                 {activeScanTab === 'UPLOAD' && (
                   <div className="space-y-4 max-w-md mx-auto">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {/* Opción 1: Tomar Foto con la Cámara */}
-                      <button
-                        type="button"
-                        onClick={() => cameraCaptureInputRef.current?.click()}
-                        disabled={isProcessingImage}
-                        className="p-5 border-2 border-dashed border-teal-400/80 bg-teal-50/40 dark:bg-teal-950/20 hover:bg-teal-50/80 dark:hover:bg-teal-950/40 rounded-2xl text-center cursor-pointer transition-all flex flex-col items-center justify-center space-y-2"
-                      >
-                        <div className="w-10 h-10 rounded-xl bg-deep-brand text-white flex items-center justify-center shadow-xs">
-                          <Camera className="w-5 h-5" />
-                        </div>
-                        <span className="font-extrabold text-ink dark:text-ink text-xs block">
-                          Tomar Foto con Cámara
-                        </span>
-                        <span className="text-xs text-muted dark:text-muted block leading-tight">
-                          Abre la cámara de tu celular
-                        </span>
-                      </button>
-
-                      {/* Opción 2: Subir de Galería o PC */}
+                    <div className="grid grid-cols-1 gap-3">
+                      {/* Seleccionar una imagen guardada en galería o PC. */}
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}

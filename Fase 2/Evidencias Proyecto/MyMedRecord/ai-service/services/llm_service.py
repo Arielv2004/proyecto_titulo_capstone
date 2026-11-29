@@ -74,6 +74,10 @@ REGLAS DE EXTRACCIÓN EXHAUSTIVA (cuando is_medical_document=true):
      * "c/24h", "1 vez al día", "1x día", "al día", "diario", "OD", "en la noche", "en la mañana" → "1 vez al día" (o "cada 24 horas" / "1 vez al día en la noche" según el texto)
      * "SOS", "en caso de dolor/fiebre" → "según necesidad (SOS)"
    - `duration`: busca e interpreta SIEMPRE la duración del tratamiento aunque esté abreviada (ej: "x 7d" → "7 días", "x 1 mes" → "1 mes", "por 14 días" → "14 días", "por 2 semanas" → "2 semanas", "uso continuo" / "permanente").
+     Si la pauta cambia por fases, conserva en frequency la cantidad administrada,
+     la vía y la frecuencia de CADA fase, incluido el primer día y los siguientes.
+     No sustituyas una pauta variable por una frecuencia genérica.
+     Conserva la duración escrita y no sumes días de fases para inventar una duración total.
    - `duration_days`: número entero de días deducido de `duration`:
      * "4 días", "x 4d", "por 4 días" → 4
      * "1 semana", "7 días" → 7
